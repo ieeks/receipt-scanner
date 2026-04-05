@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Receipt Scanner</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #0f0e0d;
+    --surface: #1a1917;
+    --border: #2e2c29;
+    --accent: #e8a84c;
+    --accent2: #5cb87a;
+    --text: #f0ece4;
+    --muted: #7a7570;
+    --danger: #e05c5c;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem 4rem;
+  }
+
+  header { width: 100%; max-width: 640px; margin-bottom: 2rem; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    background: #1e1c19; border: 1px solid var(--border);
+    border-radius: 99px; padding: 0.3rem 0.8rem;
+    font-size: 0.65rem; color: var(--accent);
+    letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 1rem;
+  }
+  .badge::before { content: '◉'; font-size: 0.6rem; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  h1 {
+    font-family: 'Syne', sans-serif; font-weight: 800;
+    font-size: clamp(1.8rem, 5vw, 2.6rem);
+    line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 0.5rem;
+  }
+  h1 span { color: var(--accent); }
+  .subtitle { color: var(--muted); font-size: 0.8rem; line-height: 1.6; }
+
+  /* Provider toggle */
+  .provider-section {
+    width: 100%; max-width: 640px; margin-bottom: 1rem;
+  }
+  .provider-label-row {
+    font-size: 0.68rem; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.08em;
+    margin-bottom: 0.5rem;
+  }
+  .provider-toggle {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;
+  }
+  .provider-btn {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 0.75rem 1rem;
+    cursor: pointer; transition: all 0.2s; text-align: left;
+  }
+  .provider-btn:hover { border-color: var(--muted); }
+  .provider-btn.active { border-color: var(--accent); background: #1e1b16; }
+  .provider-btn-name {
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.85rem;
+    margin-bottom: 0.2rem; color: var(--text);
+  }
+  .provider-btn.active .provider-btn-name { color: var(--accent); }
+  .provider-btn-model { font-size: 0.65rem; color: var(--muted); }
+  .provider-btn-cost { font-size: 0.65rem; color: var(--accent2); margin-top: 0.15rem; }
+
+
+  /* Category config */
+  .cat-section {
+    width: 100%; max-width: 640px; margin-bottom: 1.5rem;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; overflow: hidden;
+  }
+  .cat-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0.85rem 1.25rem; cursor: pointer; user-select: none;
+    transition: background 0.15s;
+  }
+  .cat-header:hover { background: #1e1c19; }
+  .cat-header-left { display: flex; align-items: center; gap: 0.6rem; }
+  .cat-header-label { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+  .cat-header-count { font-size: 0.65rem; color: var(--accent2); background: rgba(92,184,122,0.12); border-radius: 99px; padding: 0.1rem 0.5rem; }
+  .cat-chevron { font-size: 0.7rem; color: var(--muted); transition: transform 0.2s; }
+  .cat-chevron.open { transform: rotate(180deg); }
+  .cat-body { display: none; padding: 0 1.25rem 1rem; border-top: 1px solid var(--border); }
+  .cat-body.open { display: block; }
+  .cat-tags { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.75rem 0; }
+  .cat-tag {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    background: #141210; border: 1px solid var(--border);
+    border-radius: 6px; padding: 0.3rem 0.55rem;
+    font-size: 0.72rem; color: var(--text);
+  }
+  .cat-tag.default { border-color: #2e2c29; color: var(--muted); }
+  .cat-tag-del {
+    background: none; border: none; color: var(--muted);
+    cursor: pointer; font-size: 0.8rem; line-height: 1;
+    padding: 0; transition: color 0.15s;
+  }
+  .cat-tag-del:hover { color: var(--danger); }
+  .cat-add-row { display: flex; gap: 0.5rem; margin-top: 0.25rem; }
+  .cat-add-input {
+    flex: 1; background: #0f0e0d; border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.45rem 0.75rem;
+    color: var(--text); font-family: 'DM Mono', monospace; font-size: 0.75rem; outline: none;
+  }
+  .cat-add-input:focus { border-color: var(--accent); }
+  .cat-add-btn {
+    background: none; border: 1px solid var(--border); color: var(--muted);
+    border-radius: 8px; padding: 0.45rem 0.85rem;
+    font-family: 'DM Mono', monospace; font-size: 0.72rem;
+    cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  }
+  .cat-add-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+  .cat-reset-btn {
+    background: none; border: none; font-size: 0.65rem; color: var(--muted);
+    cursor: pointer; text-decoration: underline; margin-top: 0.5rem; display: block;
+    transition: color 0.15s;
+  }
+  .cat-reset-btn:hover { color: var(--danger); }
+
+  /* API Key */
+  .apikey-section {
+    width: 100%; max-width: 640px; margin-bottom: 1.5rem;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 1rem 1.25rem; transition: border-color 0.2s;
+  }
+  .apikey-section.has-key { border-color: rgba(92,184,122,0.4); }
+  .apikey-top { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  .apikey-label { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; }
+  .apikey-input {
+    flex: 1; min-width: 140px; background: #0f0e0d;
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.5rem 0.75rem; color: var(--text);
+    font-family: 'DM Mono', monospace; font-size: 0.75rem; outline: none;
+  }
+  .apikey-input:focus { border-color: var(--accent); }
+  .btn-save-key {
+    background: var(--accent); color: #0f0e0d; border: none;
+    border-radius: 8px; padding: 0.5rem 1rem;
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.75rem;
+    cursor: pointer; white-space: nowrap; transition: background 0.2s;
+  }
+  .btn-save-key:hover { background: #f5be6a; }
+  .apikey-hint { margin-top: 0.6rem; font-size: 0.66rem; color: var(--muted); line-height: 1.5; }
+  .apikey-hint a { color: var(--accent); text-decoration: none; }
+  .apikey-hint a:hover { text-decoration: underline; }
+  .key-ok { color: var(--accent2); font-size: 0.68rem; margin-top: 0.5rem; display: none; }
+
+  /* Drop zone */
+  .drop-zone {
+    width: 100%; max-width: 640px;
+    border: 2px dashed var(--border); border-radius: 16px;
+    padding: 3rem 2rem; text-align: center; cursor: pointer;
+    transition: all 0.2s; background: var(--surface);
+    position: relative; overflow: hidden;
+  }
+  .drop-zone::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, rgba(232,168,76,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .drop-zone:hover, .drop-zone.drag-over { border-color: var(--accent); background: #1e1b16; }
+  .drop-zone.has-image { padding: 0; border-style: solid; border-color: var(--accent); }
+  .drop-icon { font-size: 2.5rem; margin-bottom: 0.8rem; display: block; opacity: 0.6; }
+  .drop-label { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1rem; margin-bottom: 0.3rem; }
+  .drop-sub { font-size: 0.7rem; color: var(--muted); }
+  #preview { width: 100%; max-height: 320px; object-fit: contain; border-radius: 14px; display: none; }
+  input[type=file] { display: none; }
+
+  /* Camera button */
+  .camera-row {
+    width: 100%; max-width: 640px; margin-top: 0.5rem;
+    display: none; justify-content: center;
+  }
+  .camera-row.visible { display: flex; }
+  .btn-camera {
+    background: none; border: 1px solid var(--border); color: var(--muted);
+    border-radius: 8px; padding: 0.5rem 1.2rem;
+    font-family: 'DM Mono', monospace; font-size: 0.72rem;
+    cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 0.4rem;
+  }
+  .btn-camera:hover { border-color: var(--accent); color: var(--accent); }
+
+  .btn-scan {
+    width: 100%; max-width: 640px; margin-top: 1rem; padding: 1rem;
+    background: var(--accent); color: #0f0e0d; border: none; border-radius: 12px;
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1rem;
+    letter-spacing: 0.04em; cursor: pointer; transition: all 0.2s; display: none;
+  }
+  .btn-scan:hover { background: #f5be6a; transform: translateY(-1px); }
+  .btn-scan:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .btn-scan.visible { display: block; }
+
+  /* Result */
+  .result-card {
+    width: 100%; max-width: 640px; margin-top: 1.5rem;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; overflow: hidden; display: none;
+    animation: slideUp 0.35s ease;
+  }
+  @keyframes slideUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:none} }
+  .result-card.visible { display: block; }
+
+  .card-header {
+    padding: 1rem 1.25rem; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 0.75rem; background: #1e1c19;
+  }
+  .card-icon {
+    width: 36px; height: 36px; background: rgba(92,184,122,0.15);
+    border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;
+  }
+  .card-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.95rem; }
+  .card-sub { font-size: 0.68rem; color: var(--accent2); margin-top: 0.1rem; }
+  .card-provider { font-size: 0.62rem; color: var(--muted); margin-top: 0.1rem; }
+
+  .fields { padding: 0.5rem 0; }
+  .field-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--border); gap: 1rem;
+  }
+  .field-row:last-child { border-bottom: none; }
+  .field-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; flex-shrink: 0; }
+  .field-value {
+    font-family: 'Syne', sans-serif; font-weight: 600; font-size: 0.9rem;
+    text-align: right; background: none; border: none; color: var(--text);
+    cursor: text; border-bottom: 1px dashed transparent; transition: border-color 0.2s;
+    outline: none; min-width: 80px;
+  }
+  .field-value:focus { border-bottom-color: var(--accent); color: var(--accent); }
+  .field-value.amount { color: var(--accent); font-size: 1.1rem; }
+  .field-value.category { color: var(--accent2); }
+  .field-value.category:focus { color: var(--accent); }
+
+  .tax-section { background: #141210; }
+  .tax-header { padding: 0.6rem 1.25rem 0.3rem; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+  .tax-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+  .tax-cell { padding: 0.5rem 1.25rem 0.75rem; border-right: 1px solid var(--border); }
+  .tax-cell:last-child { border-right: none; }
+  .tax-label { font-size: 0.62rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.2rem; }
+  .tax-value { font-family: 'Syne', sans-serif; font-weight: 600; font-size: 0.85rem; color: var(--text); }
+  .tax-value.accent { color: var(--accent2); }
+  .tax-value.bold { color: var(--accent); }
+
+  .card-actions {
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid var(--border);
+    background: #141210;
+    display: flex; gap: 0.5rem; justify-content: flex-end;
+  }
+  .btn-copy, .btn-csv {
+    background: none; border: 1px solid var(--border); color: var(--muted);
+    border-radius: 7px; padding: 0.4rem 0.85rem;
+    font-family: 'DM Mono', monospace; font-size: 0.7rem;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .btn-copy:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-csv:hover { border-color: var(--accent2); color: var(--accent2); }
+  .btn-copy.copied { border-color: var(--accent2); color: var(--accent2); }
+
+  .loading {
+    display: none; width: 100%; max-width: 640px; margin-top: 1.5rem;
+    padding: 1.5rem; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; text-align: center;
+  }
+  .loading.visible { display: block; }
+  .spinner {
+    width: 32px; height: 32px; border: 3px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin 0.8s linear infinite; margin: 0 auto 0.75rem;
+  }
+  @keyframes spin { to{transform:rotate(360deg)} }
+  .loading-text { font-size: 0.75rem; color: var(--muted); }
+
+  .error-box {
+    display: none; width: 100%; max-width: 640px; margin-top: 1rem;
+    padding: 0.9rem 1.1rem; background: rgba(224,92,92,0.1);
+    border: 1px solid rgba(224,92,92,0.3); border-radius: 10px;
+    font-size: 0.75rem; color: var(--danger); line-height: 1.5;
+  }
+  .error-box.visible { display: block; }
+
+  .btn-reset {
+    display: none; margin: 0.75rem auto 0; background: none;
+    border: 1px solid var(--border); color: var(--muted);
+    padding: 0.5rem 1.2rem; border-radius: 8px;
+    font-family: 'DM Mono', monospace; font-size: 0.72rem;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .btn-reset:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-reset.visible { display: block; }
+
+  .privacy-note {
+    width: 100%; max-width: 640px; margin-top: 1rem;
+    font-size: 0.65rem; color: var(--muted); text-align: center; line-height: 1.6;
+  }
+  .privacy-note strong { color: var(--text); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="badge">AI Receipt Scanner</div>
+  <h1>Beleg fotografieren,<br><span>Daten extrahieren.</span></h1>
+  <p class="subtitle">Vendor, Betrag, Kategorie und Datum — automatisch per KI.</p>
+</header>
+
+<!-- Provider -->
+<div class="provider-section">
+  <div class="provider-label-row">KI-Anbieter wählen</div>
+  <div class="provider-toggle">
+    <button class="provider-btn" id="providerAnthropic" onclick="setProvider('anthropic')">
+      <div class="provider-btn-name">Anthropic</div>
+      <div class="provider-btn-model">claude-haiku-4-5</div>
+      <div class="provider-btn-cost">~$0.001 / Scan</div>
+    </button>
+    <button class="provider-btn" id="providerOpenai" onclick="setProvider('openai')">
+      <div class="provider-btn-name">OpenAI</div>
+      <div class="provider-btn-model">gpt-4o-mini</div>
+      <div class="provider-btn-cost">~$0.002 / Scan</div>
+    </button>
+  </div>
+</div>
+
+<!-- API Key -->
+<div class="apikey-section" id="apiKeySection">
+  <div class="apikey-top">
+    <span class="apikey-label" id="keyLabel">API Key</span>
+    <input type="password" class="apikey-input" id="apiKeyInput" placeholder="sk-ant-api03-…">
+    <button class="btn-save-key" id="btnSaveKey">Speichern</button>
+  </div>
+  <div class="apikey-hint" id="keyHint">
+    Gespeichert im <strong>localStorage</strong> (bleibt erhalten). Holen unter
+    <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener" id="keyLink">console.anthropic.com → API Keys</a>
+  </div>
+  <div class="key-ok" id="keyOk">✓ API Key gespeichert</div>
+</div>
+
+
+<!-- Categories -->
+<div class="cat-section" id="catSection">
+  <div class="cat-header" onclick="toggleCatSection()">
+    <div class="cat-header-left">
+      <span class="cat-header-label">Kategorien</span>
+      <span class="cat-header-count" id="catCount">7</span>
+    </div>
+    <span class="cat-chevron" id="catChevron">▼</span>
+  </div>
+  <div class="cat-body" id="catBody">
+    <div class="cat-tags" id="catTags"></div>
+    <div class="cat-add-row">
+      <input class="cat-add-input" id="catInput" placeholder="Neue Kategorie…" maxlength="40">
+      <button class="cat-add-btn" onclick="addCategory()">+ Hinzufügen</button>
+    </div>
+    <button class="cat-reset-btn" onclick="resetCategories()">Auf Standard zurücksetzen</button>
+  </div>
+</div>
+
+<!-- Drop zone -->
+<div class="drop-zone" id="dropZone">
+  <input type="file" id="fileInput" accept="image/*">
+  <input type="file" id="cameraInput" accept="image/*" capture="environment">
+  <span class="drop-icon">📄</span>
+  <div class="drop-label">Beleg hierher ziehen</div>
+  <div class="drop-sub">oder klicken zum Auswählen · JPG, PNG, HEIC</div>
+  <img id="preview" alt="Vorschau">
+</div>
+
+<div class="camera-row visible" id="cameraRow">
+  <button class="btn-camera" onclick="document.getElementById('cameraInput').click()">📷 Direkt fotografieren</button>
+</div>
+
+<button class="btn-scan" id="btnScan">✦ Beleg analysieren</button>
+
+<div class="loading" id="loading">
+  <div class="spinner"></div>
+  <div class="loading-text" id="loadingText">KI liest deinen Beleg…</div>
+</div>
+
+<div class="error-box" id="errorBox"></div>
+
+<div class="result-card" id="resultCard">
+  <div class="card-header">
+    <div class="card-icon">✓</div>
+    <div>
+      <div class="card-title">Beleg erkannt</div>
+      <div class="card-sub">Felder extrahiert — klicken zum Bearbeiten</div>
+      <div class="card-provider" id="cardProvider"></div>
+    </div>
+  </div>
+  <div class="fields">
+    <div class="field-row">
+      <span class="field-label">Vendor</span>
+      <input class="field-value" id="fVendor" value="—">
+    </div>
+    <div class="field-row">
+      <span class="field-label">Betrag</span>
+      <input class="field-value amount" id="fAmount" value="—">
+    </div>
+    <div class="field-row">
+      <span class="field-label">Kategorie</span>
+      <input class="field-value category" id="fCategory" value="—">
+    </div>
+    <div class="field-row">
+      <span class="field-label">Datum</span>
+      <input class="field-value" id="fDate" value="—">
+    </div>
+  </div>
+  <div class="tax-section" id="taxSection" style="display:none">
+    <div class="tax-header">MwSt-Aufschlüsselung</div>
+    <div class="tax-grid">
+      <div class="tax-cell"><div class="tax-label">Netto</div><div class="tax-value" id="tNet">—</div></div>
+      <div class="tax-cell"><div class="tax-label">Steuer</div><div class="tax-value" id="tAmount">—</div></div>
+      <div class="tax-cell"><div class="tax-label">Satz</div><div class="tax-value accent" id="tRate">—</div></div>
+      <div class="tax-cell"><div class="tax-label">Brutto</div><div class="tax-value bold" id="tGross">—</div></div>
+    </div>
+  </div>
+  <div class="card-actions">
+    <button class="btn-copy" id="btnCopy" onclick="copyResult()">📋 Kopieren</button>
+    <button class="btn-csv" onclick="downloadCSV()">⬇ CSV</button>
+    <button class="btn-csv" onclick="downloadPDF()">⬇ PDF</button>
+  </div>
+</div>
+
+<button class="btn-reset" id="btnReset">↩ Neuer Beleg</button>
+
+<div class="privacy-note">
+  <strong>Datenschutz:</strong> Key & Bilder gehen direkt vom Browser an die jeweilige API — kein eigener Server.
+</div>
+
+<script>
+let currentBase64 = null;
+let currentMime   = 'image/jpeg';
+let currentProvider = 'anthropic';
+
+const STORAGE_KEYS = { anthropic: 'receipt_key_anthropic', openai: 'receipt_key_openai' };
+
+const PROVIDERS = {
+  anthropic: {
+    label: 'Anthropic API Key',
+    placeholder: 'sk-ant-api03-…',
+    hint: 'Holen unter <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com → API Keys</a>',
+    validate: k => k.startsWith('sk-ant-'),
+    loadingText: 'Claude liest deinen Beleg…',
+  },
+  openai: {
+    label: 'OpenAI API Key',
+    placeholder: 'sk-proj-…',
+    hint: 'Holen unter <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com → API Keys</a>',
+    validate: k => k.startsWith('sk-'),
+    loadingText: 'GPT-4o mini liest deinen Beleg…',
+  }
+};
+
+function setProvider(p) {
+  currentProvider = p;
+  document.getElementById('providerAnthropic').classList.toggle('active', p === 'anthropic');
+  document.getElementById('providerOpenai').classList.toggle('active', p === 'openai');
+
+  const cfg = PROVIDERS[p];
+  document.getElementById('keyLabel').textContent = cfg.label;
+  document.getElementById('apiKeyInput').placeholder = cfg.placeholder;
+  document.getElementById('keyHint').innerHTML = 'Gespeichert im <strong>localStorage</strong> (bleibt erhalten). ' + cfg.hint;
+
+  const saved = localStorage.getItem(STORAGE_KEYS[p]);
+  const input = document.getElementById('apiKeyInput');
+  const keyOk = document.getElementById('keyOk');
+  const section = document.getElementById('apiKeySection');
+  if (saved) {
+    input.value = saved;
+    keyOk.style.display = 'block';
+    section.classList.add('has-key');
+  } else {
+    input.value = '';
+    keyOk.style.display = 'none';
+    section.classList.remove('has-key');
+  }
+}
+
+// Init
+setProvider('anthropic');
+
+document.getElementById('btnSaveKey').addEventListener('click', () => {
+  const key = document.getElementById('apiKeyInput').value.trim();
+  const cfg = PROVIDERS[currentProvider];
+  if (!cfg.validate(key)) {
+    showError('Ungültiger Key — falsches Format für ' + (currentProvider === 'anthropic' ? 'Anthropic (sk-ant-…)' : 'OpenAI (sk-proj-… oder sk-…)'));
+    return;
+  }
+  localStorage.setItem(STORAGE_KEYS[currentProvider], key);
+  document.getElementById('keyOk').style.display = 'block';
+  document.getElementById('apiKeySection').classList.add('has-key');
+  document.getElementById('errorBox').classList.remove('visible');
+});
+
+// File handling
+const dropZone  = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const camInput  = document.getElementById('cameraInput');
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); });
+camInput.addEventListener('change', () => { if (camInput.files[0]) loadFile(camInput.files[0]); });
+
+function loadFile(file) {
+  currentMime = file.type || 'image/jpeg';
+  const reader = new FileReader();
+  reader.onload = e => {
+    currentBase64 = e.target.result.split(',')[1];
+    const preview = document.getElementById('preview');
+    preview.src = e.target.result;
+    preview.style.display = 'block';
+    dropZone.querySelector('.drop-icon').style.display = 'none';
+    dropZone.querySelector('.drop-label').style.display = 'none';
+    dropZone.querySelector('.drop-sub').style.display = 'none';
+    dropZone.classList.add('has-image');
+    document.getElementById('btnScan').classList.add('visible');
+    document.getElementById('resultCard').classList.remove('visible');
+    document.getElementById('btnReset').classList.remove('visible');
+    document.getElementById('errorBox').classList.remove('visible');
+  };
+  reader.readAsDataURL(file);
+}
+
+document.getElementById('btnScan').addEventListener('click', async () => {
+  const apiKey = localStorage.getItem(STORAGE_KEYS[currentProvider]) || document.getElementById('apiKeyInput').value.trim();
+  if (!apiKey) { showError('Bitte zuerst den API Key eingeben und speichern.'); return; }
+  if (!currentBase64) return;
+
+  document.getElementById('btnScan').disabled = true;
+  document.getElementById('loading').classList.add('visible');
+  document.getElementById('loadingText').textContent = PROVIDERS[currentProvider].loadingText;
+  document.getElementById('resultCard').classList.remove('visible');
+  document.getElementById('errorBox').classList.remove('visible');
+
+  try {
+    let parsed;
+    if (currentProvider === 'anthropic') {
+      parsed = await scanWithAnthropic(apiKey);
+    } else {
+      parsed = await scanWithOpenAI(apiKey);
+    }
+
+    document.getElementById('fVendor').value   = parsed.vendor   || '—';
+    document.getElementById('fAmount').value   = parsed.amount   || '—';
+    document.getElementById('fCategory').value = parsed.category || '—';
+    document.getElementById('fDate').value     = parsed.date     || '—';
+    setTaxFields(parsed);
+    document.getElementById('cardProvider').textContent =
+      currentProvider === 'anthropic' ? 'via Claude Haiku 4.5' : 'via GPT-4o mini';
+
+    document.getElementById('resultCard').classList.add('visible');
+    document.getElementById('btnReset').classList.add('visible');
+    document.getElementById('btnScan').classList.remove('visible');
+
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    document.getElementById('loading').classList.remove('visible');
+    document.getElementById('btnScan').disabled = false;
+  }
+});
+
+const DEFAULT_CATEGORIES = [
+  'Lebensmittel', 'Restaurantbesuch', 'Elektronik',
+  'Büromaterial', 'Materialien', 'Dienstleistung', 'Sonstiges'
+];
+const CAT_STORAGE_KEY = 'receipt_categories';
+
+function loadCategories() {
+  try {
+    const saved = localStorage.getItem(CAT_STORAGE_KEY);
+    return saved ? JSON.parse(saved) : [...DEFAULT_CATEGORIES];
+  } catch { return [...DEFAULT_CATEGORIES]; }
+}
+
+function saveCategories(cats) {
+  localStorage.setItem(CAT_STORAGE_KEY, JSON.stringify(cats));
+}
+
+function renderCatTags() {
+  const cats = loadCategories();
+  const container = document.getElementById('catTags');
+  document.getElementById('catCount').textContent = cats.length;
+  container.innerHTML = cats.map((c, i) => {
+    const isDefault = DEFAULT_CATEGORIES.includes(c);
+    return `<span class="cat-tag${isDefault ? ' default' : ''}">
+      ${c}
+      <button class="cat-tag-del" onclick="removeCategory(${i})" title="Entfernen">×</button>
+    </span>`;
+  }).join('');
+}
+
+function addCategory() {
+  const input = document.getElementById('catInput');
+  const val = input.value.trim();
+  if (!val) return;
+  const cats = loadCategories();
+  if (cats.includes(val)) { input.value = ''; return; }
+  cats.push(val);
+  saveCategories(cats);
+  renderCatTags();
+  input.value = '';
+}
+
+function removeCategory(idx) {
+  const cats = loadCategories();
+  cats.splice(idx, 1);
+  saveCategories(cats);
+  renderCatTags();
+}
+
+function resetCategories() {
+  if (!confirm('Kategorien auf Standard zurücksetzen?')) return;
+  localStorage.removeItem(CAT_STORAGE_KEY);
+  renderCatTags();
+}
+
+function toggleCatSection() {
+  const body = document.getElementById('catBody');
+  const chev = document.getElementById('catChevron');
+  body.classList.toggle('open');
+  chev.classList.toggle('open');
+}
+
+document.getElementById('catInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addCategory();
+});
+
+// Init categories
+renderCatTags();
+
+function getPrompt() {
+  const cats = loadCategories().join('/');
+  return `Analysiere diesen Beleg. Antworte NUR mit einem JSON-Objekt, ohne Backticks:
+{"vendor":"Name des Verkäufers","amount":"Gesamtbetrag mit Währungssymbol (z.B. €28,00)","category":"Eine dieser Kategorien: ${cats}","date":"DD. MMM YYYY","tax_rate":"Steuersatz z.B. 10% oder 20%, falls mehrere: der dominante","tax_net":"Nettobetrag mit Währungssymbol","tax_amount":"Steuerbetrag mit Währungssymbol","tax_gross":"Bruttobetrag mit Währungssymbol"}
+Nicht erkennbare Felder: null.`;
+}
+
+async function scanWithAnthropic(apiKey) {
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 300,
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: currentMime, data: currentBase64 } },
+        { type: 'text', text: getPrompt() }
+      ]}]
+    })
+  });
+  const raw = await resp.text();
+  const data = safeParseJSON(raw);
+  if (!resp.ok) throw new Error(`Anthropic ${resp.status}: ${data?.error?.message || raw.slice(0,200)}`);
+  const textBlock = data.content?.find(b => b.type === 'text');
+  if (!textBlock) throw new Error('Kein Text in Anthropic-Antwort');
+  return safeParseJSON(textBlock.text.replace(/```json|```/g, '').trim());
+}
+
+async function scanWithOpenAI(apiKey) {
+  const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + apiKey
+    },
+    body: JSON.stringify({
+      model: 'gpt-4o-mini',
+      max_tokens: 300,
+      messages: [{ role: 'user', content: [
+        { type: 'image_url', image_url: { url: `data:${currentMime};base64,${currentBase64}` } },
+        { type: 'text', text: getPrompt() }
+      ]}]
+    })
+  });
+  const raw = await resp.text();
+  const data = safeParseJSON(raw);
+  if (!resp.ok) throw new Error(`OpenAI ${resp.status}: ${data?.error?.message || raw.slice(0,200)}`);
+  const text = data.choices?.[0]?.message?.content;
+  if (!text) throw new Error('Keine Antwort von OpenAI');
+  return safeParseJSON(text.replace(/```json|```/g, '').trim());
+}
+
+function safeParseJSON(str) {
+  try { return JSON.parse(str); }
+  catch { throw new Error('JSON-Parse fehlgeschlagen: ' + String(str).slice(0, 200)); }
+}
+
+function showError(msg) {
+  const box = document.getElementById('errorBox');
+  box.textContent = '⚠ ' + msg;
+  box.classList.add('visible');
+}
+
+function getFields() {
+  return {
+    vendor:   document.getElementById('fVendor').value,
+    amount:   document.getElementById('fAmount').value,
+    category: document.getElementById('fCategory').value,
+    date:     document.getElementById('fDate').value,
+  };
+}
+
+function setTaxFields(parsed) {
+  const hasAny = parsed.tax_net || parsed.tax_amount || parsed.tax_rate || parsed.tax_gross;
+  const section = document.getElementById('taxSection');
+  if (!hasAny) { section.style.display = 'none'; return; }
+  section.style.display = 'block';
+  document.getElementById('tNet').textContent    = parsed.tax_net    || '—';
+  document.getElementById('tAmount').textContent = parsed.tax_amount || '—';
+  document.getElementById('tRate').textContent   = parsed.tax_rate   || '—';
+  document.getElementById('tGross').textContent  = parsed.tax_gross  || '—';
+}
+
+function copyResult() {
+  const f = getFields();
+  const text = `Vendor: ${f.vendor}\nBetrag: ${f.amount}\nKategorie: ${f.category}\nDatum: ${f.date}`;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('btnCopy');
+    btn.textContent = '✓ Kopiert';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = '📋 Kopieren'; btn.classList.remove('copied'); }, 2000);
+  });
+}
+
+function downloadCSV() {
+  const f = getFields();
+  const tNet   = document.getElementById('tNet')?.textContent    || '';
+  const tAmt   = document.getElementById('tAmount')?.textContent || '';
+  const tRate  = document.getElementById('tRate')?.textContent   || '';
+  const tGross = document.getElementById('tGross')?.textContent  || '';
+  const csv = 'Vendor,Betrag,Kategorie,Datum,Netto,MwSt,Steuersatz,Brutto\n' +
+    `"${f.vendor}","${f.amount}","${f.category}","${f.date}","${tNet}","${tAmt}","${tRate}","${tGross}"`;
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'beleg.csv'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+
+async function downloadPDF() {
+  const f = getFields();
+  const imgSrc = document.getElementById('preview').src;
+  if (!imgSrc) return;
+
+  if (!window.jspdf) {
+    await new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+      s.onload = res; s.onerror = rej;
+      document.head.appendChild(s);
+    });
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pageW = 210, pageH = 297, margin = 15;
+
+  doc.setFillColor(30, 28, 25);
+  doc.rect(0, 0, pageW, 18, 'F');
+  doc.setTextColor(232, 168, 76);
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'bold');
+  doc.text('AI RECEIPT SCANNER', margin, 11);
+  doc.setTextColor(122, 117, 112);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.text(new Date().toLocaleDateString('de-AT'), pageW - margin, 11, { align: 'right' });
+
+  const img = new Image();
+  img.src = imgSrc;
+  await new Promise(res => { img.onload = res; });
+
+  const maxImgW = pageW - margin * 2;
+  const maxImgH = 120;
+  const ratio = Math.min(maxImgW / img.naturalWidth, maxImgH / img.naturalHeight);
+  const imgW = img.naturalWidth * ratio;
+  const imgH = img.naturalHeight * ratio;
+  const imgX = (pageW - imgW) / 2;
+  const fmt = imgSrc.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+  doc.addImage(imgSrc, fmt, imgX, 26, imgW, imgH);
+
+  const afterImg = 26 + imgH + 8;
+  doc.setDrawColor(46, 44, 41);
+  doc.setLineWidth(0.3);
+  doc.line(margin, afterImg, pageW - margin, afterImg);
+
+  const fields = [
+    { label: 'VENDOR',    value: f.vendor },
+    { label: 'BETRAG',    value: f.amount },
+    { label: 'KATEGORIE', value: f.category },
+    { label: 'DATUM',     value: f.date },
+  ];
+
+  let y = afterImg + 10;
+  fields.forEach(({ label, value }) => {
+    doc.setFontSize(7);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(122, 117, 112);
+    doc.text(label, margin, y);
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(240, 236, 228);
+    doc.setFillColor(26, 25, 23);
+    doc.roundedRect(margin, y + 2, pageW - margin * 2, 9, 1.5, 1.5, 'F');
+    doc.text(value || '\u2014', pageW - margin - 2, y + 8, { align: 'right' });
+    y += 17;
+  });
+
+  doc.setFillColor(20, 18, 16);
+  doc.rect(0, pageH - 10, pageW, 10, 'F');
+  doc.setFontSize(7);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(122, 117, 112);
+  doc.text('Erstellt mit AI Receipt Scanner', pageW / 2, pageH - 4, { align: 'center' });
+
+  const vendor = (f.vendor || 'beleg').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+  doc.save('beleg_' + vendor + '.pdf');
+}
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  currentBase64 = null;
+  const preview = document.getElementById('preview');
+  preview.style.display = 'none'; preview.src = '';
+  dropZone.querySelector('.drop-icon').style.display = '';
+  dropZone.querySelector('.drop-label').style.display = '';
+  dropZone.querySelector('.drop-sub').style.display = '';
+  dropZone.classList.remove('has-image');
+  document.getElementById('btnScan').classList.remove('visible');
+  document.getElementById('btnReset').classList.remove('visible');
+  document.getElementById('resultCard').classList.remove('visible');
+  document.getElementById('errorBox').classList.remove('visible');
+  fileInput.value = ''; camInput.value = '';
+});
+</script>
+</body>
+</html>
